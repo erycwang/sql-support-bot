@@ -2,6 +2,7 @@
 """Test script to run the SQL support bot"""
 
 from dotenv import load_dotenv
+import os
 import sqlite3
 import requests
 from langchain_community.utilities.sql_database import SQLDatabase
@@ -19,6 +20,32 @@ from functools import partial
 # Load environment variables
 print("Loading environment variables...")
 load_dotenv()
+
+# Verify tracing is enabled
+print("\n=== LangSmith Tracing Configuration ===")
+langchain_v2 = os.getenv("LANGCHAIN_TRACING_V2")
+langsmith_tracing = os.getenv("LANGSMITH_TRACING")
+api_key = os.getenv("LANGSMITH_API_KEY")
+project = os.getenv("LANGSMITH_PROJECT")
+
+if langchain_v2 == "true":
+    print("✓ LANGCHAIN_TRACING_V2 enabled (automatic instrumentation active)")
+else:
+    print("✗ WARNING: LANGCHAIN_TRACING_V2 not set - tracing will NOT work")
+    print("  Add 'export LANGCHAIN_TRACING_V2=true' to your .env file")
+
+if langsmith_tracing == "true":
+    print("✓ LANGSMITH_TRACING enabled")
+
+if api_key:
+    print(f"✓ LANGSMITH_API_KEY configured (ends with: ...{api_key[-8:]})")
+else:
+    print("✗ LANGSMITH_API_KEY not set")
+
+if project:
+    print(f"✓ LANGSMITH_PROJECT: {project}")
+
+print("=" * 50 + "\n")
 
 # Load the data
 print("Loading Chinook database...")
@@ -44,7 +71,7 @@ print(f"Available tables: {db.get_usable_table_names()}")
 # Load LLM
 print("Initializing OpenAI model...")
 model = ChatOpenAI(temperature=0, streaming=True, model="gpt-4o")
-print("Model initialized successfully!")
+print("✓ Model initialized successfully!")
 
 # Define tools
 @tool
@@ -212,8 +239,20 @@ print("\n" + "="*50)
 print("Testing the agent with: 'Can you help me find songs by The Beatles?'")
 print("="*50 + "\n")
 
+# Config for LangSmith tracing
+import uuid
+config = {
+    "run_name": "customer_support_chat_test",
+    "tags": ["test", "customer-support"],
+    "metadata": {
+        "session_id": str(uuid.uuid4()),
+        "app_version": "1.0.0",
+        "test_run": True
+    }
+}
+
 test_message = HumanMessage(content="Can you help me find songs by The Beatles?")
-for output in graph.stream({"messages": [test_message]}):
+for output in graph.stream({"messages": [test_message]}, config=config):
     if END in output or START in output:
         continue
     for key, value in output.items():
@@ -222,4 +261,5 @@ for output in graph.stream({"messages": [test_message]}):
         print(value)
     print("\n---\n")
 
-print("\nAgent is ready! You can now interact with it in the notebook's final cell.")
+print("\n✓ Test completed successfully!")
+print("Check LangSmith dashboard at https://smith.langchain.com to view traces.")
