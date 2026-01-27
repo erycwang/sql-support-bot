@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Message, AgentActivity, StreamEvent } from '@/lib/types';
 import { streamChat, resetChat } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import {
   ChatHeader,
   ChatInput,
@@ -16,6 +17,7 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [activities, setActivities] = useState<AgentActivity[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleSend = useCallback(async (content: string) => {
     // Add user message
@@ -117,6 +119,7 @@ export default function ChatPage() {
       {/* Header */}
       <ChatHeader
         onNewChat={handleNewChat}
+        onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         isProcessing={isProcessing}
       />
 
@@ -135,7 +138,7 @@ export default function ChatPage() {
           />
         </div>
 
-        {/* Side panel for agent activity */}
+        {/* Side panel for agent activity - Desktop (always visible on lg+) */}
         <aside className="hidden lg:block w-80 border-l border-surface-200/50 bg-surface-50/50 p-4 overflow-y-auto">
           <AgentActivityPanel
             activities={activities}
@@ -161,6 +164,53 @@ export default function ChatPage() {
             </div>
           </div>
         </aside>
+
+        {/* Mobile sidebar overlay */}
+        <div
+          className={cn(
+            "lg:hidden fixed inset-0 z-40 transition-opacity duration-300",
+            sidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          )}
+        >
+          {/* Backdrop */}
+          <div
+            className="absolute inset-0 bg-ink/20"
+            onClick={() => setSidebarOpen(false)}
+          />
+
+          {/* Slide-in panel */}
+          <aside
+            className={cn(
+              "absolute right-0 top-0 bottom-0 w-80 max-w-[85vw] bg-surface-50 border-l border-surface-200/50 p-4 overflow-y-auto",
+              "transition-transform duration-300 ease-out",
+              sidebarOpen ? "translate-x-0" : "translate-x-full"
+            )}
+          >
+            <AgentActivityPanel
+              activities={activities}
+              isProcessing={isProcessing}
+            />
+
+            {/* Additional info */}
+            <div className="mt-6 p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-surface-200/80">
+              <h3 className="font-display text-sm text-ink mb-2">About This Demo</h3>
+              <p className="text-xs text-ink-muted leading-relaxed">
+                This chat interface connects to a multi-agent system powered by LangGraph.
+                The agents specialize in music discovery and customer account management.
+              </p>
+              <div className="mt-3 pt-3 border-t border-surface-100">
+                <p className="text-[10px] text-ink-muted/60 uppercase tracking-wide font-medium mb-2">
+                  Try asking about
+                </p>
+                <ul className="text-xs text-ink-light space-y-1">
+                  <li>• Songs by your favorite artist</li>
+                  <li>• Albums in our catalog</li>
+                  <li>• Customer account details</li>
+                </ul>
+              </div>
+            </div>
+          </aside>
+        </div>
       </div>
     </div>
   );

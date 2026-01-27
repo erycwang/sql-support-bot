@@ -88,7 +88,13 @@ async def chat(request: ChatRequest):
     history = sessions[session_id]
 
     # Add user message to history
-    history.append(HumanMessage(content=message))
+    user_message = HumanMessage(content=message)
+    history.append(user_message)
+
+    # Create a snapshot of history for the graph invocation.
+    # This prevents trace corruption from post-invocation mutations.
+    # See: https://github.com/langchain-ai/langsmith-sdk/issues/706
+    input_messages = list(history)
 
     # Create config for tracing
     config = create_session_config(
@@ -98,8 +104,13 @@ async def chat(request: ChatRequest):
 
     async def generate():
         """Stream responses from the graph."""
+        # Collect new messages to add AFTER streaming completes.
+        # This prevents mutating history during graph execution,
+        # which can cause LangSmith traces to show incorrect inputs.
+        new_messages_to_add = []
+
         try:
-            async for output in graph.astream({"messages": history}, config=config):
+            async for output in graph.astream({"messages": input_messages}, config=config):
                 # Process each node's output
                 for node, state in output.items():
                     if "messages" not in state:
@@ -109,8 +120,8 @@ async def chat(request: ChatRequest):
                     new_messages = state["messages"]
 
                     for msg in new_messages:
-                        # Add to history
-                        history.append(msg)
+                        # Collect messages to add later (don't mutate history during streaming)
+                        new_messages_to_add.append(msg)
 
                         # Serialize and send the event
                         event_data = {
@@ -120,10 +131,15 @@ async def chat(request: ChatRequest):
                         }
                         yield f"data: {json.dumps(event_data)}\n\n"
 
+            # Add all new messages to history AFTER streaming completes
+            history.extend(new_messages_to_add)
+
             # Send completion signal
             yield f"data: {json.dumps({'done': True})}\n\n"
 
         except Exception as e:
+            # Still add collected messages on error so conversation state is preserved
+            history.extend(new_messages_to_add)
             error_data = {"error": str(e)}
             yield f"data: {json.dumps(error_data)}\n\n"
 

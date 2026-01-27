@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from langgraph.graph import END, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from functools import partial
+from langsmith import traceable
 
 # LaunchDarkly imports
 import ldclient
@@ -228,6 +229,9 @@ def create_dynamic_chain(config_key: str, default_prompt: str, tools: list):
         default_prompt: Fallback prompt if LD is not configured
         tools: List of tools to bind to the model
     """
+    # Use @traceable to provide explicit trace boundaries for LangSmith.
+    # This fixes the issue where RunnableLambda wrappers break proper input tracing.
+    @traceable(name=f"agent_chain_{config_key}")
     def invoke_with_config(messages):
         # Handle both list and dict input (for compatibility with _filter_out_routes)
         if isinstance(messages, dict):

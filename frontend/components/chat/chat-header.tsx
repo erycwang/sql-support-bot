@@ -1,16 +1,17 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { Music2, Plus, Settings } from 'lucide-react';
+import { Music2, Plus, PanelRight } from 'lucide-react';
 import { Equalizer } from './equalizer';
 
 interface ChatHeaderProps {
   onNewChat: () => void;
+  onToggleSidebar?: () => void;
   isProcessing?: boolean;
   className?: string;
 }
 
-export function ChatHeader({ onNewChat, isProcessing = false, className }: ChatHeaderProps) {
+export function ChatHeader({ onNewChat, onToggleSidebar, isProcessing = false, className }: ChatHeaderProps) {
   return (
     <header
       className={cn(
@@ -54,6 +55,23 @@ export function ChatHeader({ onNewChat, isProcessing = false, className }: ChatH
           <Plus size={16} strokeWidth={2} />
           <span>New Chat</span>
         </button>
+
+        {/* Sidebar toggle - visible only on small screens */}
+        {onToggleSidebar && (
+          <button
+            onClick={onToggleSidebar}
+            className={cn(
+              "lg:hidden flex items-center justify-center p-2 rounded-lg",
+              "bg-transparent border-2 border-surface-300 text-ink-muted",
+              "hover:border-accent hover:text-accent",
+              "transition-colors duration-150",
+              "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+            )}
+            aria-label="Toggle activity panel"
+          >
+            <PanelRight size={20} strokeWidth={1.5} />
+          </button>
+        )}
       </div>
     </header>
   );
