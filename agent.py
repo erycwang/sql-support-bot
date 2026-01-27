@@ -10,6 +10,7 @@ Exports:
 """
 
 from dotenv import load_dotenv
+import json
 import os
 import sqlite3
 import requests
@@ -140,17 +141,30 @@ engine = get_engine_for_chinook_db()
 db = SQLDatabase(engine)
 
 
+def format_db_result(result: str) -> str:
+    """Format db.run() output as pretty-printed JSON for better trace readability."""
+    if not result:
+        return "No results found"
+    try:
+        # db.run() returns a string representation of Python list/dict
+        data = eval(result)
+        return json.dumps(data, indent=2)
+    except:
+        return result  # Return as-is if parsing fails
+
+
 # Tool definitions
 @tool
 def get_customer_info(customer_id: int):
     """Look up customer info given their ID. ALWAYS make sure you have the customer ID before invoking this."""
-    return db.run(f"SELECT * FROM Customer WHERE CustomerID = {customer_id};")
+    result = db.run(f"SELECT * FROM Customer WHERE CustomerID = {customer_id};")
+    return format_db_result(result)
 
 
 @tool
 def get_albums_by_artist(artist: str):
     """Get albums by an artist."""
-    return db.run(
+    result = db.run(
         f"""
         SELECT Album.Title, Artist.Name
         FROM Album
@@ -159,12 +173,13 @@ def get_albums_by_artist(artist: str):
         """,
         include_columns=True
     )
+    return format_db_result(result)
 
 
 @tool
 def get_tracks_by_artist(artist: str):
     """Get songs by an artist (or similar artists)."""
-    return db.run(
+    result = db.run(
         f"""
         SELECT Track.Name as SongName, Artist.Name as ArtistName
         FROM Album
@@ -174,17 +189,19 @@ def get_tracks_by_artist(artist: str):
         """,
         include_columns=True
     )
+    return format_db_result(result)
 
 
 @tool
 def check_for_songs(song_title):
     """Check if a song exists by its name."""
-    return db.run(
+    result = db.run(
         f"""
         SELECT * FROM Track WHERE Name LIKE '%{song_title}%';
         """,
         include_columns=True
     )
+    return format_db_result(result)
 
 
 # Default prompts (used as fallbacks when LaunchDarkly is not configured)
