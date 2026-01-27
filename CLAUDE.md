@@ -33,6 +33,68 @@ jupyter notebook agent.ipynb
 python test_agent.py
 ```
 
+## Key Integrations
+
+This project demonstrates three key integrations for production AI applications:
+
+| Integration | Purpose | Configuration |
+|-------------|---------|---------------|
+| **LaunchDarkly AI Configs** | Dynamic prompt/model updates without redeployment | `LD_SDK_KEY` in `.env` |
+| **LangSmith Tracing** | Automatic observability for agent flows, tool calls, LLM responses | `LANGCHAIN_TRACING_V2=true` in `.env` |
+| **Harmony UI (Next.js)** | Custom-styled chat frontend with amber/gold theme | `npm run dev` in `frontend/` |
+| **Chainlit Frontend** | Quick-start chat interface with built-in features | `chainlit run chat_app.py` |
+
+See detailed sections below for configuration and usage.
+
+## Running the Frontends
+
+This project includes two web-based chat interfaces:
+
+### Harmony UI (Next.js Frontend)
+
+A custom-styled React frontend with a warm amber/gold design theme.
+
+**Requirements:** Node.js 18+, the FastAPI backend running
+
+**Start the backend API:**
+```bash
+# From the project root (with virtual environment activated)
+uvicorn api:app --reload --port 8001
+```
+
+**Start the frontend:**
+```bash
+cd frontend
+npm install    # First time only
+npm run dev
+```
+
+**Access:** http://localhost:3000
+
+**Features:**
+- Custom "Harmony" branding with amber/gold color palette
+- Streaming responses from the agent
+- Suggested prompt buttons
+- Session-based conversations
+
+### Chainlit Frontend
+
+A quick-start chat interface using Chainlit with built-in features.
+
+**Start Chainlit:**
+```bash
+# From the project root (with virtual environment activated)
+chainlit run chat_app.py
+```
+
+**Access:** http://localhost:8000
+
+**Features:**
+- Streaming responses
+- Toggle to show/hide tool calls and agent routing details
+- Built-in "New Chat" button
+- Session-based conversation history
+
 ## Development Guidelines
 
 **Virtual Environment:**
@@ -174,18 +236,32 @@ User: "Find songs by The Beatles"
 ## Important Files
 
 - `agent.ipynb` - Complete implementation in interactive notebook format
+- `agent.py` - Agent module imported by frontends
 - `test_agent.py` - Standalone Python script (extracted from notebook)
+- `api.py` - FastAPI backend for the Next.js frontend
+- `chat_app.py` - Chainlit chat interface
+- `frontend/` - Next.js "Harmony" frontend with custom styling
 - `.env` - Configuration (gitignored, requires OPENAI_API_KEY)
 - `pyproject.toml` - Dependencies (requires Python 3.13+)
 
 ## Dependencies
 
+**Python (backend):**
 - `langchain-openai` - GPT-4o integration
 - `langgraph` - Graph orchestration framework
 - `langchain-community` - SQL database utilities
 - `langgraph-checkpoint-sqlite` - Conversation persistence
 - `launchdarkly-server-sdk` - LaunchDarkly feature flags
 - `launchdarkly-server-sdk-ai` - LaunchDarkly AI Configs
+- `fastapi` - API backend for Next.js frontend
+- `uvicorn` - ASGI server for FastAPI
+- `chainlit` - Chainlit chat interface
+
+**Node.js (frontend/):**
+- `next` - React framework
+- `framer-motion` - Animations
+- `lucide-react` - Icons
+- `tailwindcss` - Styling
 
 ## LaunchDarkly AI Configs
 
