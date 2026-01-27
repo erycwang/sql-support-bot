@@ -211,11 +211,11 @@ def check_for_songs(song_title):
     )
 
 # Default prompts (used as fallbacks when LaunchDarkly is not configured)
-customer_prompt = """Your job is to help a user update their profile.
+customer_prompt = """Your job is to help users look up or update customer information.
 
-You only have certain tools you can use. These tools require specific input. If you don't know the required input, then ask the user for it.
+You have access to tools that can retrieve customer data. Use the get_customer_info tool when a user provides a customer ID.
 
-If you are unable to help the user, you can """
+If you don't have the customer ID, ask the user for it before looking up their information."""
 
 song_system_message = """Your job is to help a customer find any songs they are looking for.
 
@@ -228,11 +228,11 @@ system_message = """Your job is to help as a customer service representative for
 
 You should interact politely with customers to try to figure out how you can help. You can help in a few ways:
 
-- Updating user information: if a customer wants to update the information in the user database. Call the router with `customer`
-- Recomending music: if a customer wants to find some music or information about music. Call the router with `music`
+- Customer information: if someone wants to look up, access, or update customer account information. Call the router with `customer`
+- Music recommendations: if someone wants to find songs, albums, artists, or any music information. Call the router with `music`
 
-If the user is asking or wants to ask about updating or accessing their information, send them to that route.
-If the user is asking or wants to ask about music, send them to that route.
+If the user is asking about customer accounts, profiles, or any customer data, route to `customer`.
+If the user is asking about music, songs, albums, or artists, route to `music`.
 Otherwise, respond."""
 
 
