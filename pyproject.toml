@@ -11,4 +11,6 @@ dependencies = [
     "langchain-openai>=1.1.0",
     "langgraph>=1.0.4",
     "langgraph-checkpoint-sqlite>=3.0.0",
+    "launchdarkly-server-sdk>=9.0.0",
+    "launchdarkly-server-sdk-ai>=0.3.0",
 ]
