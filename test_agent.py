@@ -23,6 +23,7 @@ import ldclient
 from ldclient import Context
 from ldclient.config import Config as LDConfig
 from ldai.client import LDAIClient
+from ldai.models import AICompletionConfigDefault, ModelConfig, LDMessage
 
 # Load environment variables
 print("Loading environment variables...")
@@ -85,14 +86,21 @@ def get_ai_config(config_key: str, default_prompt: str, default_model: str = "gp
         }
 
     context = Context.builder("default-user").kind("user").build()
-    config = ai_client.config(
-        config_key,
-        context,
-        {"enabled": False},  # fallback
-        {}
-    )
 
-    if not config.enabled:
+    try:
+        default_config = AICompletionConfigDefault(
+            enabled=False,
+            model=ModelConfig(default_model, parameters={"temperature": default_temp}),
+            messages=[LDMessage(role="system", content=default_prompt)]
+        )
+
+        config = ai_client.config(
+            config_key,
+            context,
+            default_config
+        )
+    except Exception as e:
+        print(f"⚠ LaunchDarkly config error for '{config_key}': {e}. Using defaults.")
         return {
             "enabled": True,
             "model_name": default_model,
@@ -100,18 +108,32 @@ def get_ai_config(config_key: str, default_prompt: str, default_model: str = "gp
             "prompt": default_prompt
         }
 
-    # Extract from LaunchDarkly config
+    if not config.enabled:
+        print(f"⚠ LaunchDarkly config '{config_key}' is disabled. Using defaults.")
+        return {
+            "enabled": True,
+            "model_name": default_model,
+            "temperature": default_temp,
+            "prompt": default_prompt
+        }
+
+    # Extract from LaunchDarkly config with safe fallbacks
     model_name = default_model
     temperature = default_temp
     prompt = default_prompt
 
-    if config.model:
-        model_name = config.model.name or default_model
-        if config.model.parameters:
-            temperature = config.model.parameters.get("temperature", default_temp)
+    # Get model name if available
+    if config.model and config.model.name:
+        model_name = config.model.name
 
+    # Get prompt from messages if available
+    # Note: Messages must be configured in your LaunchDarkly AI Config dashboard
     if config.messages and len(config.messages) > 0:
-        prompt = config.messages[0].content
+        first_msg = config.messages[0]
+        if hasattr(first_msg, 'content') and first_msg.content:
+            prompt = first_msg.content
+
+    print(f"✓ LaunchDarkly config '{config_key}': model={model_name}, messages={'Yes' if config.messages else 'None (using default prompt)'}")
 
     return {
         "enabled": config.enabled,
