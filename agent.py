@@ -27,6 +27,7 @@ from langgraph.graph import END, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from functools import partial
 from langsmith import traceable
+from langsmith.run_helpers import get_current_run_tree
 
 # LaunchDarkly imports
 import ldclient
@@ -266,7 +267,20 @@ def create_dynamic_chain(config_key: str, default_prompt: str, tools: list):
 
         # Prepend system message and invoke
         full_messages = [SystemMessage(content=config["prompt"])] + messages
-        return model.bind_tools(tools).invoke(full_messages)
+        response = model.bind_tools(tools).invoke(full_messages)
+
+        # Capture run_id from traceable context for feedback
+        # IMPORTANT: get_current_run_tree() returns None when tracing is disabled
+        run_tree = get_current_run_tree()
+        if run_tree:
+            # Merge into response_metadata to preserve existing data (token usage, etc.)
+            existing_metadata = response.response_metadata or {}
+            response.response_metadata = {
+                **existing_metadata,
+                "langsmith_run_id": str(run_tree.id)
+            }
+
+        return response
 
     return RunnableLambda(invoke_with_config)
 

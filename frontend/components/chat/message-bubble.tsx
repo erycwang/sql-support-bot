@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { Message } from '@/lib/types';
 import { User, Music } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { FeedbackButtons } from './feedback-buttons';
 
 interface MessageBubbleProps {
   message: Message;
@@ -12,6 +13,7 @@ interface MessageBubbleProps {
 
 export function MessageBubble({ message, isLatest }: MessageBubbleProps) {
   const isUser = message.role === 'user';
+  const showFeedback = !isUser && message.runId;
 
   return (
     <motion.div
@@ -59,10 +61,13 @@ export function MessageBubble({ message, isLatest }: MessageBubbleProps) {
           </p>
         </div>
 
-        {/* Timestamp */}
-        <span className="text-[11px] text-ink-muted px-1">
-          {formatTime(message.timestamp)}
-        </span>
+        {/* Timestamp and Feedback row */}
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-ink-muted px-1">
+            {formatTime(message.timestamp)}
+          </span>
+          {showFeedback && <FeedbackButtons runId={message.runId!} />}
+        </div>
       </div>
     </motion.div>
   );

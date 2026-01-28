@@ -3,6 +3,7 @@ export interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  runId?: string;  // LangSmith run_id for feedback
 }
 
 export interface AgentActivity {

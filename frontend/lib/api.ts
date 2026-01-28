@@ -66,3 +66,25 @@ export async function resetChat(sessionId: string): Promise<void> {
     throw new Error(`Reset request failed: ${response.statusText}`);
   }
 }
+
+export async function submitFeedback(
+  runId: string,
+  score: number,
+  comment?: string
+): Promise<void> {
+  const response = await fetch(`${API_BASE}/feedback`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      run_id: runId,
+      score,
+      comment,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Feedback submission failed: ${response.statusText}`);
+  }
+}

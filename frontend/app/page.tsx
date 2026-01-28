@@ -32,11 +32,12 @@ export default function ChatPage() {
 
     try {
       let assistantContent = '';
+      let capturedRunId: string | undefined;
 
       for await (const event of streamChat(content, sessionId)) {
         // Process the streamed event
         const node = Object.keys(event)[0];
-        const data = event[node as keyof typeof event] as { messages?: Array<{ content?: string; tool_calls?: Array<{ name: string; args: Record<string, unknown> }> }> };
+        const data = event[node as keyof typeof event] as { messages?: Array<{ content?: string; run_id?: string; tool_calls?: Array<{ name: string; args: Record<string, unknown> }> }> };
 
         if (data?.messages && data.messages.length > 0) {
           const lastMsg = data.messages[data.messages.length - 1];
@@ -61,6 +62,11 @@ export default function ChatPage() {
             const msgContent = lastMsg.content;
             assistantContent = msgContent;
 
+            // Capture run_id from streamed message for feedback
+            if (lastMsg.run_id) {
+              capturedRunId = lastMsg.run_id;
+            }
+
             // Add activity for response
             setActivities((prev) => [
               ...prev,
@@ -83,6 +89,7 @@ export default function ChatPage() {
           role: 'assistant',
           content: assistantContent,
           timestamp: new Date(),
+          runId: capturedRunId,
         };
         setMessages((prev) => [...prev, assistantMessage]);
       }

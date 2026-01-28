@@ -15,6 +15,8 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage, AIMessage
+from langsmith import traceable, Client as LangSmithClient
+from langsmith.run_helpers import get_current_run_tree
 
 from agent import graph, create_session_config
 
@@ -67,6 +69,12 @@ def serialize_message(msg: Any) -> dict:
     # Include name if present
     if hasattr(msg, "name") and msg.name:
         result["name"] = msg.name
+
+    # Include run_id for feedback if present
+    if hasattr(msg, "response_metadata") and msg.response_metadata:
+        run_id = msg.response_metadata.get("langsmith_run_id")
+        if run_id:
+            result["run_id"] = run_id
 
     return result
 
@@ -164,6 +172,28 @@ async def reset(request: ResetRequest):
         del sessions[session_id]
 
     return {"status": "ok", "session_id": session_id}
+
+
+class FeedbackRequest(BaseModel):
+    run_id: str
+    score: int  # 0 = thumbs down, 1 = thumbs up
+    comment: str | None = None
+
+
+@app.post("/api/feedback")
+async def submit_feedback(request: FeedbackRequest):
+    """Submit user feedback to LangSmith."""
+    try:
+        client = LangSmithClient()
+        client.create_feedback(
+            run_id=request.run_id,
+            key="user_feedback",
+            score=request.score,
+            comment=request.comment,
+        )
+        return {"status": "ok"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/api/health")
