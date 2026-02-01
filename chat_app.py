@@ -7,13 +7,21 @@ Features:
 - Toggle to show/hide tool calls and agent routing
 - Session-based conversation history
 - Built-in "New Chat" button for resetting
+- User feedback integration with LangSmith
 
 Run with: chainlit run chat_app.py
 """
 
+import os
 import chainlit as cl
 from langchain_core.messages import HumanMessage, AIMessage
+from langsmith import traceable, Client as LangSmithClient
+from langsmith.run_helpers import get_current_run_tree
 from agent import graph, create_session_config
+
+# Map Chainlit message_id -> trace_id for feedback linking
+# In production, use Redis or a database
+message_trace_mapping: dict[str, str] = {}
 
 
 @cl.on_chat_start
