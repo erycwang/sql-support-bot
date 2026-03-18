@@ -11,11 +11,19 @@ from sqlalchemy.pool import StaticPool
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
+from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel, Field
 from langgraph.graph import END, MessagesState, StateGraph, START
 from langgraph.prebuilt import ToolNode
 from langgraph.checkpoint.sqlite import SqliteSaver
 from functools import partial
+
+# LaunchDarkly imports
+import ldclient
+from ldclient import Context
+from ldclient.config import Config as LDConfig
+from ldai.client import LDAIClient
+from ldai.models import AICompletionConfigDefault, ModelConfig, LDMessage
 
 # Load environment variables
 print("Loading environment variables...")
@@ -47,6 +55,94 @@ if project:
 
 print("=" * 50 + "\n")
 
+# Initialize LaunchDarkly
+print("=== LaunchDarkly AI Config ===")
+ld_sdk_key = os.getenv("LD_SDK_KEY")
+ai_client = None
+
+if ld_sdk_key:
+    ldclient.set_config(LDConfig(ld_sdk_key))
+    ld_client = ldclient.get()
+    ai_client = LDAIClient(ld_client)
+    print("✓ LaunchDarkly AI client initialized")
+else:
+    print("⚠ LD_SDK_KEY not set - using hardcoded configs")
+
+print("=" * 50 + "\n")
+
+
+def get_ai_config(config_key: str, default_prompt: str, default_model: str = "gpt-4o", default_temp: float = 0):
+    """Retrieve AI config from LaunchDarkly or use defaults.
+
+    This function is called on every agent invocation to enable real-time
+    config updates without server restart.
+    """
+    if ai_client is None:
+        return {
+            "enabled": True,
+            "model_name": default_model,
+            "temperature": default_temp,
+            "prompt": default_prompt
+        }
+
+    context = Context.builder("default-user").kind("user").build()
+
+    try:
+        default_config = AICompletionConfigDefault(
+            enabled=False,
+            model=ModelConfig(default_model, parameters={"temperature": default_temp}),
+            messages=[LDMessage(role="system", content=default_prompt)]
+        )
+
+        config = ai_client.config(
+            config_key,
+            context,
+            default_config
+        )
+    except Exception as e:
+        print(f"⚠ LaunchDarkly config error for '{config_key}': {e}. Using defaults.")
+        return {
+            "enabled": True,
+            "model_name": default_model,
+            "temperature": default_temp,
+            "prompt": default_prompt
+        }
+
+    if not config.enabled:
+        print(f"⚠ LaunchDarkly config '{config_key}' is disabled. Using defaults.")
+        return {
+            "enabled": True,
+            "model_name": default_model,
+            "temperature": default_temp,
+            "prompt": default_prompt
+        }
+
+    # Extract from LaunchDarkly config with safe fallbacks
+    model_name = default_model
+    temperature = default_temp
+    prompt = default_prompt
+
+    # Get model name if available
+    if config.model and config.model.name:
+        model_name = config.model.name
+
+    # Get prompt from messages if available
+    # Note: Messages must be configured in your LaunchDarkly AI Config dashboard
+    if config.messages and len(config.messages) > 0:
+        first_msg = config.messages[0]
+        if hasattr(first_msg, 'content') and first_msg.content:
+            prompt = first_msg.content
+
+    print(f"✓ LaunchDarkly config '{config_key}': model={model_name}, messages={'Yes' if config.messages else 'None (using default prompt)'}")
+
+    return {
+        "enabled": config.enabled,
+        "model_name": model_name,
+        "temperature": temperature,
+        "prompt": prompt
+    }
+
+
 # Load the data
 print("Loading Chinook database...")
 def get_engine_for_chinook_db():
@@ -68,10 +164,8 @@ engine = get_engine_for_chinook_db()
 db = SQLDatabase(engine)
 print(f"Available tables: {db.get_usable_table_names()}")
 
-# Load LLM
-print("Initializing OpenAI model...")
-model = ChatOpenAI(temperature=0, streaming=True, model="gpt-4o")
-print("✓ Model initialized successfully!")
+# Note: LLM models are created dynamically per-chain with LaunchDarkly config
+print("Models will be initialized dynamically from LaunchDarkly config (or defaults)")
 
 # Define tools
 @tool
@@ -116,19 +210,13 @@ def check_for_songs(song_title):
         include_columns=True
     )
 
-# Define customer agent
-customer_prompt = """Your job is to help a user update their profile.
+# Default prompts (used as fallbacks when LaunchDarkly is not configured)
+customer_prompt = """Your job is to help users look up or update customer information.
 
-You only have certain tools you can use. These tools require specific input. If you don't know the required input, then ask the user for it.
+You have access to tools that can retrieve customer data. Use the get_customer_info tool when a user provides a customer ID.
 
-If you are unable to help the user, you can """
+If you don't have the customer ID, ask the user for it before looking up their information."""
 
-def get_customer_messages(messages):
-    return [SystemMessage(content=customer_prompt)] + messages
-
-customer_chain = get_customer_messages | model.bind_tools([get_customer_info])
-
-# Define music agent
 song_system_message = """Your job is to help a customer find any songs they are looking for.
 
 You only have certain tools you can use. If a customer asks you to look something up that you don't know how, politely tell them what you can help with.
@@ -136,31 +224,61 @@ You only have certain tools you can use. If a customer asks you to look somethin
 When looking up artists and songs, sometimes the artist/song will not be found. In that case, the tools will return information \
 on simliar songs and artists. This is intentional, it is not the tool messing up."""
 
-def get_song_messages(messages):
-    return [SystemMessage(content=song_system_message)] + messages
-
-song_recc_chain = get_song_messages | model.bind_tools([get_albums_by_artist, get_tracks_by_artist, check_for_songs])
-
-# Define general agent
-class Router(BaseModel):
-    """Call this if you are able to route the user to the appropriate representative."""
-    choice: str = Field(description="should be one of: music, customer")
-
 system_message = """Your job is to help as a customer service representative for a music store.
 
 You should interact politely with customers to try to figure out how you can help. You can help in a few ways:
 
-- Updating user information: if a customer wants to update the information in the user database. Call the router with `customer`
-- Recomending music: if a customer wants to find some music or information about music. Call the router with `music`
+- Customer information: if someone wants to look up, access, or update customer account information. Call the router with `customer`
+- Music recommendations: if someone wants to find songs, albums, artists, or any music information. Call the router with `music`
 
-If the user is asking or wants to ask about updating or accessing their information, send them to that route.
-If the user is asking or wants to ask about music, send them to that route.
+If the user is asking about customer accounts, profiles, or any customer data, route to `customer`.
+If the user is asking about music, songs, albums, or artists, route to `music`.
 Otherwise, respond."""
 
-def get_messages(messages):
-    return [SystemMessage(content=system_message)] + messages
 
-chain = get_messages | model.bind_tools([Router])
+# Router model for general agent
+class Router(BaseModel):
+    """Call this if you are able to route the user to the appropriate representative."""
+    choice: str = Field(description="should be one of: music, customer")
+
+
+def create_dynamic_chain(config_key: str, default_prompt: str, tools: list):
+    """
+    Creates a chain that fetches config from LaunchDarkly on every invocation.
+    This enables real-time prompt/model updates without restart.
+
+    Args:
+        config_key: LaunchDarkly AI Config key (e.g., "general-agent-config")
+        default_prompt: Fallback prompt if LD is not configured
+        tools: List of tools to bind to the model
+    """
+    def invoke_with_config(messages):
+        # Handle both list and dict input (for compatibility with _filter_out_routes)
+        if isinstance(messages, dict):
+            messages = messages.get("messages", messages)
+
+        # Fetch config at invocation time (not build time)
+        config = get_ai_config(config_key, default_prompt)
+
+        # Create model with current config
+        model = ChatOpenAI(
+            temperature=config["temperature"],
+            streaming=True,
+            model=config["model_name"]
+        )
+
+        # Prepend system message and invoke
+        full_messages = [SystemMessage(content=config["prompt"])] + messages
+        return model.bind_tools(tools).invoke(full_messages)
+
+    return RunnableLambda(invoke_with_config)
+
+
+# Create dynamic chains with LaunchDarkly config keys
+chain = create_dynamic_chain("general-agent-config", system_message, [Router])
+song_recc_chain = create_dynamic_chain("music-agent-config", song_system_message,
+                                        [get_albums_by_artist, get_tracks_by_artist, check_for_songs])
+customer_chain = create_dynamic_chain("customer-agent-config", customer_prompt, [get_customer_info])
 
 # Helper functions
 def add_name(message, name):

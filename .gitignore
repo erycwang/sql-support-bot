@@ -3,3 +3,8 @@ venv/
 .venv/
 __pycache__/
 .ipynb_checkpoints/
+
+# Node.js
+node_modules/
+.next/
+*.tsbuildinfo
